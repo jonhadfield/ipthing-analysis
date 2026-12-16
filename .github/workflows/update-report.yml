@@ -54,14 +54,18 @@ jobs:
             echo "::error::Set repository secrets CONTABO_SSH_KEY, CONTABO_HOST, and CONTABO_USER."
             exit 1
           fi
+          mkdir -p "${HOME}/.ssh"
+          chmod 700 "${HOME}/.ssh"
           install -m 600 /dev/null "${HOME}/.ssh/contabo_key"
           printf '%s\n' "$SSH_KEY" > "${HOME}/.ssh/contabo_key"
           ssh-keyscan -H "$CONTABO_HOST" >> "${HOME}/.ssh/known_hosts" 2>/dev/null
           ssh -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
             "${CONTABO_USER}@${CONTABO_HOST}" \
             '/opt/ipthing-analysis/scripts/build-on-server.sh'
           mkdir -p docs
-          scp -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes -r \
+          scp -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -r \
             "${CONTABO_USER}@${CONTABO_HOST}:/tmp/ipthing-analysis-docs/." docs/
           test -f docs/index.html
 
