@@ -46,26 +46,36 @@ jobs:
       - name: Build report on Contabo
         env:
           SSH_KEY: ${{ secrets.CONTABO_SSH_KEY }}
+          SSH_KEY_B64: ${{ secrets.CONTABO_SSH_KEY_B64 }}
           CONTABO_HOST: ${{ secrets.CONTABO_HOST }}
           CONTABO_USER: ${{ secrets.CONTABO_USER }}
         run: |
           set -euo pipefail
-          if [ -z "${SSH_KEY:-}" ] || [ -z "${CONTABO_HOST:-}" ] || [ -z "${CONTABO_USER:-}" ]; then
-            echo "::error::Set repository secrets CONTABO_SSH_KEY, CONTABO_HOST, and CONTABO_USER."
+          if [ -z "${CONTABO_HOST:-}" ] || [ -z "${CONTABO_USER:-}" ]; then
+            echo "::error::Set repository secrets CONTABO_HOST and CONTABO_USER."
+            exit 1
+          fi
+          if [ -z "${SSH_KEY_B64:-}" ] && [ -z "${SSH_KEY:-}" ]; then
+            echo "::error::Set CONTABO_SSH_KEY_B64 (preferred) or CONTABO_SSH_KEY."
             exit 1
           fi
           mkdir -p "${HOME}/.ssh"
           chmod 700 "${HOME}/.ssh"
-          install -m 600 /dev/null "${HOME}/.ssh/contabo_key"
-          printf '%s\n' "$SSH_KEY" > "${HOME}/.ssh/contabo_key"
-          ssh-keyscan -H "$CONTABO_HOST" >> "${HOME}/.ssh/known_hosts" 2>/dev/null
-          ssh -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            "${CONTABO_USER}@${CONTABO_HOST}" \
+          if [ -n "${SSH_KEY_B64:-}" ]; then
+            printf '%s' "$SSH_KEY_B64" | base64 -d > "${HOME}/.ssh/contabo_key"
+          else
+            printf '%s\n' "$SSH_KEY" | tr -d '\r' > "${HOME}/.ssh/contabo_key"
+          fi
+          chmod 600 "${HOME}/.ssh/contabo_key"
+          ssh-keygen -y -f "${HOME}/.ssh/contabo_key" >/dev/null
+          echo "Probing SSH host keys for ${CONTABO_HOST}..."
+          ssh-keyscan -T 15 -H "$CONTABO_HOST" >> "${HOME}/.ssh/known_hosts"
+          SSH_OPTS=(-i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=30)
+          echo "Running remote report build..."
+          ssh -v "${SSH_OPTS[@]}" "${CONTABO_USER}@${CONTABO_HOST}" \
             '/opt/ipthing-analysis/scripts/build-on-server.sh'
           mkdir -p docs
-          scp -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -r \
+          scp "${SSH_OPTS[@]}" -r \
             "${CONTABO_USER}@${CONTABO_HOST}:/tmp/ipthing-analysis-docs/." docs/
           test -f docs/index.html
 
