@@ -12,7 +12,7 @@ A **separate** repo from the Go service. It reads the production Postgres databa
 
 The production app keeps writing request logs; this project only interprets them.
 
-Production Postgres for ipthing runs on the Contabo VM (`ipthing.net`) and listens on **localhost only**. GitHub Actions SSHs to that host to build the report (read-only role), then publishes the static `docs/` output to Pages. The database is never exposed on the public internet.
+Production Postgres for ipthing runs on the Contabo VM (`ipthing.net`) and listens on **localhost only**. A systemd timer on that host builds the report with a read-only role and force-pushes the static site to the `gh-pages` branch (GitHub Pages). The database is never exposed on the public internet; CI runners never connect to it.
 
 ## Dataset (high level)
 
@@ -52,10 +52,10 @@ SCHEMA.md      # http_requests / ip_info column reference + privacy rules
 
 The public report is at **[https://stats.ipthing.net/](https://stats.ipthing.net/)** (GitHub Pages behind that hostname).
 
-GitHub Actions rebuilds the report **daily** (06:00 UTC) and on each push that changes queries/templates/code, then deploys via GitHub Pages.
+Contabo rebuilds and publishes the report **daily** (≈06:05 UTC) via `ipthing-analysis-publish.timer`, using `/etc/ipthing-analysis/env` (read-only `DATABASE_URL` to localhost). Output is force-pushed to the `gh-pages` branch; GitHub Pages serves `stats.ipthing.net` from that branch.
 
-1. Repository secrets: `CONTABO_SSH_KEY` (deploy key), `CONTABO_HOST`, `CONTABO_USER`. The build SSHs in and uses `/etc/ipthing-analysis/env` on the server (read-only `DATABASE_URL`).
-2. In **Settings → Pages**, set Source to **GitHub Actions** (not “Deploy from a branch”).
-3. Run **Actions → Update report → Run workflow** once to publish.
+1. In **Settings → Pages**, source should be **Deploy from a branch** → `gh-pages` / `/ (root)`.
+2. To publish immediately on the server: `ssh bob '/opt/ipthing-analysis/scripts/publish-pages.sh'`.
+3. GitHub Actions on this repo runs tests only (no database access).
 
-Local `docs/index.html` is still useful for preview (`make open`); production always comes from the workflow. To run weekly instead of daily, change the cron in `.github/workflows/update-report.yml` to `0 6 * * 1`.
+Local `docs/index.html` is still useful for preview (`make open`).
