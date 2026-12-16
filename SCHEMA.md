@@ -1,6 +1,6 @@
 # Schema reference (`http_requests` / `ip_info`)
 
-Read-only view of the Neon tables used by this report. Source of truth for DDL is the
+Read-only view of the Postgres tables used by this report. Source of truth for DDL is the
 [`ipthing`](https://github.com/jonhadfield/ipthing) Go service migrations. This file
 documents what the analysis project expects and what may appear on the public site.
 

@@ -41,16 +41,29 @@ jobs:
           uv sync --group dev
           uv run pytest
 
-      - name: Build report
+      # Postgres for ipthing lives on Contabo and listens on localhost only.
+      # Build the report on that host (read-only role), then fetch docs for Pages.
+      - name: Build report on Contabo
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SSH_KEY: ${{ secrets.CONTABO_SSH_KEY }}
+          CONTABO_HOST: ${{ secrets.CONTABO_HOST }}
+          CONTABO_USER: ${{ secrets.CONTABO_USER }}
         run: |
-          if [ -z "${DATABASE_URL}" ]; then
-            echo "::error::Add a repository secret named DATABASE_URL (read-only Neon URL)."
+          set -euo pipefail
+          if [ -z "${SSH_KEY:-}" ] || [ -z "${CONTABO_HOST:-}" ] || [ -z "${CONTABO_USER:-}" ]; then
+            echo "::error::Set repository secrets CONTABO_SSH_KEY, CONTABO_HOST, and CONTABO_USER."
             exit 1
           fi
-          uv sync
-          uv run ipthing-report
+          install -m 600 /dev/null "${HOME}/.ssh/contabo_key"
+          printf '%s\n' "$SSH_KEY" > "${HOME}/.ssh/contabo_key"
+          ssh-keyscan -H "$CONTABO_HOST" >> "${HOME}/.ssh/known_hosts" 2>/dev/null
+          ssh -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes \
+            "${CONTABO_USER}@${CONTABO_HOST}" \
+            '/opt/ipthing-analysis/scripts/build-on-server.sh'
+          mkdir -p docs
+          scp -i "${HOME}/.ssh/contabo_key" -o IdentitiesOnly=yes -r \
+            "${CONTABO_USER}@${CONTABO_HOST}:/tmp/ipthing-analysis-docs/." docs/
+          test -f docs/index.html
 
       - uses: actions/upload-pages-artifact@v5
         with:

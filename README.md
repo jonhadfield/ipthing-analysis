@@ -8,15 +8,17 @@ License: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (same
 
 ## What this is
 
-A **separate** repo from the Go service. It reads the Postgres database (Neon) in **read-only** fashion and builds a static HTML report: charts, tables, and short explanations of what the data shows.
+A **separate** repo from the Go service. It reads the production Postgres database in **read-only** fashion and builds a static HTML report: charts, tables, and short explanations of what the data shows.
 
 The production app keeps writing request logs; this project only interprets them.
+
+Production Postgres for ipthing runs on the Contabo VM (`ipthing.net`) and listens on **localhost only**. GitHub Actions SSHs to that host to build the report (read-only role), then publishes the static `docs/` output to Pages. The database is never exposed on the public internet.
 
 ## Dataset (high level)
 
 | Fact | Meaning |
 |------|---------|
-| Source | `http_requests` + `ip_info` in the `ipthing` Neon database |
+| Source | `http_requests` + `ip_info` in the local `ipthing` Postgres database on Contabo |
 | Shape | Mostly `GET /` (only `GET` was allowed until 23 Sep 2026) — people and bots probing “what is my IP / headers” |
 | Useful dimensions | Time, IP/ASN/country (geo cache), TLS version/cipher/curve/resume, HTTP proto, JA3/JA4 fingerprints, User-Agent class, spoofed forwarding headers; `Host` was not recorded 19 Dec 2025–23 Sep 2026 |
 | Exclusions | IPv6 was only enabled on 25 Sep 2026. IPv6 client addresses logged before then are unreliable and are excluded from every figure: `build.py` prefixes each query with CTEs that shadow `http_requests` and `ip_info` (cut-off set by `IPV6_ENABLED`). Loopback `::1` and IPv4-mapped `::ffff:` addresses are kept |
@@ -27,7 +29,8 @@ Privacy: public pages use **aggregates only**. Cookie/Authorization values are n
 
 ```bash
 cp .env.example .env
-# set DATABASE_URL to a read-only Neon URL for database "ipthing"
+# set DATABASE_URL to a read-only URL for database "ipthing"
+# (on Contabo: source /etc/ipthing-analysis/env)
 
 uv sync
 uv run ipthing-report
@@ -51,7 +54,7 @@ The public report is at **[https://stats.ipthing.net/](https://stats.ipthing.net
 
 GitHub Actions rebuilds the report **daily** (06:00 UTC) and on each push that changes queries/templates/code, then deploys via GitHub Pages.
 
-1. Add a repository secret `DATABASE_URL` — the same read-only Neon URL as in `.env`.
+1. Repository secrets: `CONTABO_SSH_KEY` (deploy key), `CONTABO_HOST`, `CONTABO_USER`. The build SSHs in and uses `/etc/ipthing-analysis/env` on the server (read-only `DATABASE_URL`).
 2. In **Settings → Pages**, set Source to **GitHub Actions** (not “Deploy from a branch”).
 3. Run **Actions → Update report → Run workflow** once to publish.
 
